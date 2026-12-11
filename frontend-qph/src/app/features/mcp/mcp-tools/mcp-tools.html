@@ -1,0 +1,192 @@
+<div class="mcp-page">
+  <p-toast position="top-right" />
+
+  <header class="mcp-header">
+    <div class="brand">
+      <div class="brand-icon"><i class="pi pi-server"></i></div>
+      <div>
+        <h1>MCP · Stock</h1>
+        <p>Inventario real · consultas y disponibilidad · JSON-RPC 2.0</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <p-button label="Generar venta" icon="pi pi-bolt" [text]="true" severity="secondary" (onClick)="goSale()" />
+      <p-button label="Correo" icon="pi pi-envelope" [text]="true" severity="secondary" (onClick)="goEmails()" />
+      <p-button label="Productos" icon="pi pi-arrow-left" [text]="true" severity="secondary" (onClick)="goProducts()" />
+    </div>
+  </header>
+
+  <div class="summary-grid" *ngIf="summary">
+    <div class="summary-card">
+      <span class="eyebrow">Productos</span>
+      <strong>{{ summary.productos }}</strong>
+      <small>en catálogo</small>
+    </div>
+    <div class="summary-card">
+      <span class="eyebrow">Unidades</span>
+      <strong>{{ summary.unidades }}</strong>
+      <small>en inventario</small>
+    </div>
+    <div class="summary-card">
+      <span class="eyebrow">Stock bajo</span>
+      <strong class="warn">{{ summary.productos_stock_bajo }}</strong>
+      <small>≤ 5 unidades</small>
+    </div>
+    <div class="summary-card">
+      <span class="eyebrow">Valor inventario</span>
+      <strong class="gold">{{ money(summary.valor_inventario) }}</strong>
+      <small>precio × stock</small>
+    </div>
+  </div>
+
+  <div class="error" *ngIf="error">
+    <i class="pi pi-exclamation-triangle"></i>
+    <span>{{ error }}</span>
+    <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" (onClick)="load()" />
+  </div>
+
+  <div class="mcp-grid">
+    <section class="inventory-card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Tool · listar_productos</span>
+          <h2>Inventario</h2>
+        </div>
+        <div class="inventory-actions">
+          <input pInputText [(ngModel)]="search" placeholder="Buscar producto..." />
+          <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" [loading]="loading" (onClick)="loadOverview()" />
+        </div>
+      </div>
+
+      <p-table
+        [value]="filteredProducts"
+        [loading]="loading"
+        [paginator]="true"
+        [rows]="8"
+        styleClass="p-datatable-sm"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Producto</th>
+            <th>Precio</th>
+            <th>Stock</th>
+            <th></th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-product>
+          <tr class="product-row" [class.selected]="productId === product.id">
+            <td>
+              <strong>{{ product.nombre }}</strong>
+              <small>#{{ product.id }}</small>
+            </td>
+            <td>{{ money(product.precio) }}</td>
+            <td><p-tag [value]="product.stock + ' u.'" [severity]="stockSeverity(product.stock)" /></td>
+            <td>
+              <p-button
+                label="Consultar"
+                icon="pi pi-search"
+                [text]="true"
+                size="small"
+                (onClick)="consult(product)"
+              />
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr><td colspan="4">Sin productos para esa búsqueda.</td></tr>
+        </ng-template>
+      </p-table>
+    </section>
+
+    <aside class="query-card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Tools de consulta</span>
+          <h2>Consultar stock</h2>
+        </div>
+      </div>
+
+      <label class="field-label">Producto</label>
+      <p-select
+        [options]="products"
+        optionLabel="nombre"
+        optionValue="id"
+        [(ngModel)]="productId"
+        placeholder="Selecciona un producto"
+        [filter]="true"
+        styleClass="w-full"
+        (onChange)="consult()"
+      />
+
+      <div class="query-block">
+        <span class="eyebrow">Tool · consultar_stock</span>
+        <div class="query-row">
+          <p-button
+            label="Consultar stock"
+            icon="pi pi-search"
+            [loading]="consulting"
+            [disabled]="!productId"
+            (onClick)="consult()"
+          />
+        </div>
+
+        <div class="stock-result" *ngIf="stockResult">
+          <div>
+            <strong>{{ stockResult.nombre }}</strong>
+            <small>#{{ stockResult.id }}</small>
+          </div>
+          <div class="stock-figures">
+            <div><span>Precio</span><strong>{{ money(stockResult.precio) }}</strong></div>
+            <div><span>Stock</span><strong>{{ stockResult.stock }}</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="query-block">
+        <span class="eyebrow">Tool · verificar_disponibilidad</span>
+        <label class="field-label">Cantidad a vender</label>
+        <p-inputnumber [(ngModel)]="quantity" [min]="1" [showButtons]="true" [useGrouping]="false" />
+        <p-button
+          label="Verificar disponibilidad"
+          icon="pi pi-check-circle"
+          severity="success"
+          [loading]="checking"
+          [disabled]="!productId"
+          (onClick)="checkAvailability()"
+        />
+
+        <div class="availability" *ngIf="availability" [class.ok]="availability.suficiente" [class.bad]="!availability.suficiente">
+          <i class="pi" [class.pi-check-circle]="availability.suficiente" [class.pi-times-circle]="!availability.suficiente"></i>
+          <div>
+            <strong>{{ availability.suficiente ? 'Sí alcanzan' : 'No alcanzan' }}</strong>
+            <span>
+              {{ availability.cantidad }} solicitadas · {{ availability.stock }} disponibles
+              <ng-container *ngIf="!availability.suficiente"> · faltan {{ availability.faltante }}</ng-container>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="query-block">
+        <span class="eyebrow">Tool · stock_bajo</span>
+        <div class="query-row">
+          <p-inputnumber [(ngModel)]="umbral" [min]="0" [showButtons]="true" [useGrouping]="false" />
+          <p-button label="Ver stock bajo" icon="pi pi-filter" [loading]="loadingLow" (onClick)="loadLowStock()" />
+        </div>
+
+        <div class="low-list" *ngIf="lowStock">
+          <div class="low-item" *ngFor="let p of lowStock.productos">
+            <span>{{ p.nombre }}</span>
+            <p-tag [value]="p.stock + ' u.'" [severity]="stockSeverity(p.stock)" />
+          </div>
+          <p class="muted" *ngIf="!lowStock.productos.length">Ningún producto por debajo del umbral.</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <details class="raw-box">
+    <summary>Ver respuesta JSON-RPC cruda</summary>
+    <pre>{{ raw || 'Sin respuesta todavía.' }}</pre>
+  </details>
+</div>

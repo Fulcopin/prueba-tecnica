@@ -1,0 +1,284 @@
+<div class="sale-page">
+  <p-toast position="top-right" />
+
+  <header class="sale-header">
+    <div class="brand">
+      <div class="brand-icon"><i class="pi pi-bolt"></i></div>
+      <div>
+        <h1>Generar venta</h1>
+        <p>Manual · desde correo · MCP · asistente · prueba de concurrencia</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <p-button label="Correo" icon="pi pi-envelope" [text]="true" severity="secondary" (onClick)="goEmails()" />
+      <p-button label="MCP" icon="pi pi-server" [text]="true" severity="secondary" (onClick)="goMcp()" />
+      <p-button label="Productos" icon="pi pi-arrow-left" [text]="true" severity="secondary" (onClick)="goProducts()" />
+    </div>
+  </header>
+
+  <div class="mode-tabs">
+    <button class="mode-tab" [class.active]="mode === 'manual'" (click)="setMode('manual')">
+      <i class="pi pi-shopping-cart"></i> Venta manual
+    </button>
+    <button class="mode-tab" [class.active]="mode === 'email'" (click)="setMode('email')">
+      <i class="pi pi-envelope"></i> Desde correo
+      <span class="count" *ngIf="pendingEmails.length">{{ pendingEmails.length }}</span>
+    </button>
+    <button class="mode-tab" [class.active]="mode === 'test'" (click)="setMode('test')">
+      <i class="pi pi-bolt"></i> Prueba 2 ventas
+    </button>
+  </div>
+
+  <div class="sale-grid">
+    <section class="form-card">
+      <div class="section-title">
+        <span class="eyebrow">01 · Producto</span>
+        <h2>¿Qué estás vendiendo?</h2>
+      </div>
+
+      <label class="field-label" for="product">Producto</label>
+      <p-select
+        inputId="product"
+        [options]="products"
+        optionLabel="nombre"
+        [(ngModel)]="selectedProduct"
+        placeholder="Selecciona un producto"
+        [filter]="true"
+        [loading]="loading"
+        styleClass="w-full"
+        (onChange)="onProductChange()"
+      />
+
+      <div class="selected-meta" *ngIf="selectedProduct">
+        <span class="price">{{ money(selectedProduct.precio) }}</span>
+        <p-tag
+          [value]="selectedProduct.stock + ' disponibles'"
+          [severity]="stockSeverity(selectedProduct.stock)"
+        />
+        <p-tag
+          *ngIf="mcpStock"
+          [value]="mcpStock.suficiente ? 'MCP: alcanza' : 'MCP: faltan ' + mcpStock.faltante"
+          [severity]="mcpSeverity()"
+        />
+      </div>
+
+      <div class="section-title spaced">
+        <span class="eyebrow">02 · Cantidad</span>
+        <h2>Unidades a vender</h2>
+      </div>
+
+      <label class="field-label" for="quantity">Cantidad</label>
+      <p-inputnumber
+        inputId="quantity"
+        [(ngModel)]="quantity"
+        [min]="1"
+        [max]="maxQuantity"
+        [showButtons]="true"
+        [step]="1"
+        [useGrouping]="false"
+        styleClass="qty-input"
+        (onInput)="clampQuantity()"
+      />
+      <small class="hint" *ngIf="selectedProduct">
+        Máximo {{ selectedProduct.stock }} unidades según el stock actual.
+      </small>
+
+      <div class="mcp-strip" [class.ok]="mcpStock?.suficiente" [class.bad]="mcpStock && !mcpStock.suficiente">
+        <i class="pi pi-server"></i>
+        <div>
+          <strong>MCP · verificar_disponibilidad</strong>
+          <span *ngIf="mcpLoading">Consultando stock…</span>
+          <span *ngIf="!mcpLoading && mcpStock">
+            Stock {{ mcpStock.stock }} · solicitado {{ mcpStock.cantidad }} ·
+            {{ mcpStock.suficiente ? 'suficiente' : 'faltan ' + mcpStock.faltante }}
+          </span>
+          <span *ngIf="!mcpLoading && mcpError">{{ mcpError }}</span>
+        </div>
+        <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" (onClick)="checkMcpStock()" />
+      </div>
+
+      <div class="assistant-box" *ngIf="mode === 'manual'">
+        <div class="assistant-head">
+          <span class="eyebrow">Asistente de stock · Groq</span>
+          <p-tag *ngIf="assistantAnswer" [value]="assistantAnswer.usage.total_tokens + ' tokens'" severity="secondary" />
+        </div>
+        <div class="assistant-input">
+          <input pInputText [(ngModel)]="assistantQuestion" placeholder="Ej. ¿Alcanza para 3 unidades?" />
+          <p-button
+            label="Preguntar"
+            icon="pi pi-sparkles"
+            [loading]="assistantLoading"
+            (onClick)="askAssistant()"
+          />
+        </div>
+        <div class="assistant-answer" *ngIf="assistantAnswer">
+          <p>{{ assistantAnswer.answer }}</p>
+          <small>
+            {{ assistantAnswer.productName }} · stock {{ assistantAnswer.stock }} ·
+            {{ assistantAnswer.model }}
+          </small>
+        </div>
+      </div>
+
+      <div class="error-box" *ngIf="errorMessage">
+        <i class="pi pi-exclamation-circle"></i>
+        <div>
+          <strong>No se pudo registrar</strong>
+          <span>{{ errorMessage }}</span>
+        </div>
+      </div>
+
+      <p-button
+        *ngIf="mode === 'manual'"
+        label="Registrar venta"
+        icon="pi pi-check"
+        styleClass="save-btn"
+        [disabled]="!canSave"
+        [loading]="saving"
+        (onClick)="save()"
+      />
+
+      <div class="email-panel" *ngIf="mode === 'email'">
+        <div class="section-title spaced">
+          <span class="eyebrow">Correos pendientes</span>
+          <h2>Convertir un pedido en venta</h2>
+        </div>
+
+        <div class="email-loading" *ngIf="emailLoading">Cargando correos pendientes…</div>
+        <div class="email-empty" *ngIf="!emailLoading && !pendingEmails.length">
+          <i class="pi pi-inbox"></i>
+          <span>No hay pedidos pendientes. Valida un correo en la bandeja.</span>
+          <p-button label="Ir a Correo" icon="pi pi-envelope" [text]="true" (onClick)="goEmails()" />
+        </div>
+
+        <div class="email-list" *ngIf="pendingEmails.length">
+          <button
+            *ngFor="let e of pendingEmails"
+            type="button"
+            class="email-card"
+            [class.selected]="selectedEmail?.id === e.id"
+            (click)="useEmail(e)"
+          >
+            <span class="email-id">#{{ e.id }}</span>
+            <span class="email-main">
+              <strong>{{ emailProduct(e) }}</strong>
+              <small>{{ e.sender }} · {{ emailQuantity(e) }} unidades</small>
+            </span>
+            <span class="email-total">{{ money(emailTotal(e)) }}</span>
+          </button>
+        </div>
+
+        <div class="email-preview" *ngIf="selectedEmail as e">
+          <div class="email-preview-head">
+            <span class="eyebrow">Pedido #{{ e.id }}</span>
+            <p-tag value="pendiente de aprobación" severity="warn" />
+          </div>
+          <p class="email-body">{{ e.body }}</p>
+          <div class="email-facts" *ngIf="emailPreview as p">
+            <div><span>Producto</span><strong>{{ p.productName }}</strong></div>
+            <div><span>Cantidad</span><strong>{{ p.quantity }}</strong></div>
+            <div><span>Total</span><strong>{{ money(p.total) }}</strong></div>
+          </div>
+          <p-button
+            label="Aprobar y generar venta"
+            icon="pi pi-check"
+            severity="success"
+            styleClass="full"
+            [loading]="approvingEmail"
+            (onClick)="approveEmail()"
+          />
+          <div class="email-success" *ngIf="emailApprovedMessage">
+            <i class="pi pi-check-circle"></i> {{ emailApprovedMessage }}
+          </div>
+        </div>
+      </div>
+
+      <div class="test-panel" *ngIf="mode === 'test'">
+        <div class="section-title spaced">
+          <span class="eyebrow">Prueba de concurrencia</span>
+          <h2>Dos ventas al mismo tiempo</h2>
+        </div>
+        <p class="test-copy">
+          Lanza dos <code>POST /api/sales</code> simultáneos con el producto y la
+          cantidad actuales. Sirve para comprobar que el lock nunca deja stock negativo.
+        </p>
+        <div class="test-context" *ngIf="selectedProduct">
+          <span>{{ selectedProduct.nombre }}</span>
+          <strong>{{ quantity }} unidades</strong>
+          <span>stock {{ selectedProduct.stock }}</span>
+        </div>
+        <p class="test-warning">
+          <i class="pi pi-exclamation-triangle"></i>
+          Esta prueba crea ventas reales y descuenta stock.
+        </p>
+        <p-button
+          label="Lanzar 2 ventas simultáneas"
+          icon="pi pi-bolt"
+          severity="warn"
+          [loading]="testingSales"
+          (onClick)="runTwoSales()"
+        />
+        <div class="test-results" *ngIf="testResults.length">
+          <div
+            class="test-result"
+            *ngFor="let r of testResults; let i = index"
+            [class.ok]="r.ok"
+            [class.bad]="!r.ok"
+          >
+            <span class="test-num">Venta {{ i + 1 }}</span>
+            <strong>{{ r.status }}</strong>
+            <span>{{ r.message }}</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="secure-note">
+        <i class="pi pi-lock"></i>
+        JWT + transacción en Spring; si el stock no alcanza, la base no cambia.
+      </p>
+    </section>
+
+    <aside class="summary-card">
+      <span class="eyebrow">Resumen</span>
+      <h2>Total de la venta</h2>
+
+      <div class="summary-product" *ngIf="selectedProduct">
+        <div class="product-mark"><i class="pi pi-box"></i></div>
+        <div>
+          <strong>{{ selectedProduct.nombre }}</strong>
+          <span>{{ quantity }} × {{ money(selectedProduct.precio) }}</span>
+        </div>
+      </div>
+
+      <div class="summary-lines">
+        <div><span>Subtotal</span><strong>{{ money(subtotal) }}</strong></div>
+        <div><span>IVA 15 %</span><strong>{{ money(iva) }}</strong></div>
+        <div class="total"><span>Total</span><strong>{{ money(total) }}</strong></div>
+      </div>
+
+      <div class="preview-note">
+        Previsualización calculada en el navegador. El backend recalcula con
+        <code>BigDecimal</code> y valida el stock real.
+      </div>
+
+      <div class="success-box" *ngIf="result">
+        <div class="success-icon"><i class="pi pi-check"></i></div>
+        <div>
+          <strong>Venta #{{ result.id }} registrada</strong>
+          <span>{{ result.productName }} · {{ result.quantity }} unidades</span>
+          <span class="success-total">{{ money(result.total) }}</span>
+        </div>
+      </div>
+
+      <div class="success-actions" *ngIf="result">
+        <p-button label="Nueva venta" icon="pi pi-plus" [text]="true" (onClick)="reset()" />
+        <p-button label="Volver" icon="pi pi-arrow-left" [text]="true" (onClick)="goProducts()" />
+      </div>
+
+      <div class="side-links">
+        <p-button label="Ver MCP" icon="pi pi-server" [text]="true" (onClick)="goMcp()" />
+        <p-button label="Ver correos" icon="pi pi-envelope" [text]="true" (onClick)="goEmails()" />
+      </div>
+    </aside>
+  </div>
+</div>

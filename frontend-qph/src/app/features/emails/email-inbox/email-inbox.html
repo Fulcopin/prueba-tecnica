@@ -1,0 +1,267 @@
+<div class="mail-page">
+  <p-toast position="top-right" />
+
+  <header class="mail-header">
+    <div class="brand">
+      <div class="brand-icon"><i class="pi pi-envelope"></i></div>
+      <div>
+        <h1>Correo</h1>
+        <p>Spring + Gmail + LangGraph4j · aprobación humana</p>
+      </div>
+    </div>
+    <p-button
+      label="Productos"
+      icon="pi pi-arrow-left"
+      [text]="true"
+      severity="secondary"
+      (onClick)="goProducts()"
+    />
+  </header>
+
+  <div class="mail-panel">
+    <div class="panel-head">
+      <div>
+        <h2>Bandeja del agente</h2>
+        <p>Recibe un pedido, valida con Guardian y espera aprobación humana.</p>
+      </div>
+      <div class="mail-toolbar">
+        <p-tag
+          [value]="emailConfig?.mode === 'gmail' ? 'Gmail API' : 'Modo simulado'"
+          [severity]="emailConfig?.mode === 'gmail' ? 'success' : 'secondary'"
+        />
+        <p-button
+          label="Probar conexión"
+          icon="pi pi-key"
+          [text]="true"
+          [loading]="testingGmail"
+          (onClick)="testGmail(true)"
+        />
+        <p-button
+          label="Sincronizar Gmail"
+          icon="pi pi-sync"
+          [text]="true"
+          [loading]="syncingGmail"
+          [disabled]="emailConfig?.mode !== 'gmail' || !emailConfig?.gmail_configured"
+          (onClick)="syncGmail()"
+        />
+      </div>
+    </div>
+
+    <p class="mail-warning" *ngIf="emailConfig?.mode === 'gmail'">
+      <i class="pi pi-exclamation-triangle"></i>
+      Los correos <strong>gmail</strong> no se responden hasta que un humano apruebe el
+      pedido. Los simulados nunca salen de la máquina.
+    </p>
+
+    <p class="mail-warning danger" *ngIf="gmailError">
+      <i class="pi pi-key"></i>
+      <span>
+        Gmail está configurado, pero el token no responde: {{ gmailError }}
+        Ejecuta <code>.\scripts\gmail-oauth.ps1</code> y reinicia Spring.
+      </span>
+    </p>
+
+    <p class="gmail-account" *ngIf="gmailInfo">
+      <i class="pi pi-check-circle"></i>
+      Conectado como <strong>{{ gmailInfo.emailAddress }}</strong> · {{ gmailInfo.messagesTotal }} mensajes
+    </p>
+
+    <div class="mail-layout">
+      <div class="inbox">
+        <div class="simulate">
+          <div class="simulate-row">
+            <input pInputText [(ngModel)]="emailForm.sender" placeholder="cliente@demo.com" />
+            <input pInputText [(ngModel)]="emailForm.subject" placeholder="Asunto" />
+          </div>
+          <textarea
+            pTextarea
+            [(ngModel)]="emailForm.body"
+            rows="3"
+            placeholder="Ej. Hola, quiero 2 laptops para mi oficina."
+          ></textarea>
+          <div class="simulate-actions">
+            <p-button
+              label="Simular correo entrante"
+              icon="pi pi-inbox"
+              [loading]="simulating"
+              (onClick)="simulateEmail()"
+            />
+            <label class="auto-process">
+              <input type="checkbox" [(ngModel)]="autoProcess" />
+              Validar automáticamente (no crea venta)
+            </label>
+          </div>
+        </div>
+
+        <p-table
+          [value]="emails"
+          [paginator]="true"
+          [rows]="8"
+          [rowsPerPageOptions]="[8, 16, 32]"
+          styleClass="p-datatable-sm"
+          [tableStyle]="{ 'min-width': '44rem' }"
+        >
+          <ng-template pTemplate="header">
+            <tr>
+              <th style="width: 60px">#</th>
+              <th>Remitente</th>
+              <th>Asunto</th>
+              <th style="width: 90px">Origen</th>
+              <th style="width: 120px">Estado</th>
+              <th style="width: 90px">Venta</th>
+              <th style="width: 80px"></th>
+            </tr>
+          </ng-template>
+          <ng-template pTemplate="body" let-e>
+            <tr class="clickable" (click)="selectEmail(e)">
+              <td>{{ e.id }}</td>
+              <td>{{ e.sender }}</td>
+              <td>{{ e.subject || '—' }}</td>
+              <td>
+                <p-tag [value]="e.source" [severity]="e.source === 'gmail' ? 'success' : 'secondary'" />
+              </td>
+              <td><p-tag [value]="e.status" [severity]="statusSeverity(e.status)" /></td>
+              <td>{{ e.sale_id ? '#' + e.sale_id : '—' }}</td>
+              <td>
+                <p-button
+                  *ngIf="canProcess(e)"
+                  icon="pi pi-play"
+                  [rounded]="true"
+                  [text]="true"
+                  severity="success"
+                  pTooltip="Validar con LangGraph4j"
+                  [loading]="processingId === e.id"
+                  (onClick)="processEmail(e)"
+                />
+                <p-button
+                  *ngIf="canApprove(e)"
+                  icon="pi pi-check"
+                  [rounded]="true"
+                  [text]="true"
+                  severity="success"
+                  pTooltip="Aprobar venta"
+                  [loading]="approvingId === e.id"
+                  (onClick)="approveEmail(e)"
+                />
+              </td>
+            </tr>
+          </ng-template>
+          <ng-template pTemplate="emptymessage">
+            <tr>
+              <td colspan="7">
+                <div class="empty">
+                  <i class="pi pi-inbox"></i>
+                  <span>No hay correos. Simula uno o sincroniza Gmail.</span>
+                </div>
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </div>
+
+      <aside class="detail" *ngIf="selectedEmail; else noEmail">
+        <div class="detail-head">
+          <span class="eyebrow">Correo #{{ selectedEmail.id }}</span>
+          <p-tag [value]="selectedEmail.status" [severity]="statusSeverity(selectedEmail.status)" />
+        </div>
+        <h3>{{ selectedEmail.subject || '(sin asunto)' }}</h3>
+        <p class="meta">
+          {{ selectedEmail.sender }} · {{ selectedEmail.received_at }} · origen {{ selectedEmail.source }}
+        </p>
+        <p class="body">{{ selectedEmail.body }}</p>
+
+        <div class="preview" *ngIf="preview(selectedEmail) as p">
+          <span class="eyebrow">Propuesta del agente · sin venta todavía</span>
+          <div class="preview-grid">
+            <div><span>Producto</span><strong>{{ p.productName }}</strong></div>
+            <div><span>Cantidad</span><strong>{{ p.quantity }}</strong></div>
+            <div><span>Total estimado</span><strong>${{ p.total }}</strong></div>
+            <div><span>Stock actual</span><strong>{{ p.stockActual }}</strong></div>
+          </div>
+          <small>
+            Guardian ya validó la propuesta. La venta y el descuento de stock ocurren
+            solo cuando un humano aprueba.
+          </small>
+        </div>
+
+        <div class="trace" *ngIf="traceNodes(selectedEmail).length">
+          <span class="eyebrow">Recorrido LangGraph4j</span>
+          <div class="chips">
+            <span class="chip" *ngFor="let node of traceNodes(selectedEmail)">{{ node }}</span>
+          </div>
+        </div>
+
+        <div class="reply" *ngIf="selectedEmail.reply_body">
+          <div class="reply-meta">
+            <span class="eyebrow">Respuesta automática ({{ selectedEmail.reply_mode }})</span>
+            <p-tag
+              *ngIf="composer(selectedEmail) === 'groq'"
+              [value]="'Groq · ' + composerTokens(selectedEmail) + ' tokens'"
+              severity="success"
+            />
+            <p-tag
+              *ngIf="composer(selectedEmail) !== 'groq'"
+              value="Plantilla determinista"
+              severity="secondary"
+            />
+          </div>
+          <p>{{ selectedEmail.reply_body }}</p>
+        </div>
+
+        <div class="checks" *ngIf="guardianChecks(selectedEmail).length">
+          <span class="eyebrow">Guardian</span>
+          <div class="check" *ngFor="let c of guardianChecks(selectedEmail)">
+            <i
+              class="pi"
+              [class.pi-check-circle]="c.status === 'pass'"
+              [class.pi-exclamation-triangle]="c.status === 'warn'"
+              [class.pi-times-circle]="c.status === 'block'"
+              [class.ok]="c.status === 'pass'"
+              [class.warn]="c.status === 'warn'"
+              [class.block]="c.status === 'block'"
+            ></i>
+            <div>
+              <strong>{{ c.rule }}</strong>
+              <small>{{ c.detail }}</small>
+            </div>
+          </div>
+        </div>
+
+        <p-button
+          *ngIf="canProcess(selectedEmail)"
+          label="Validar pedido"
+          icon="pi pi-play"
+          styleClass="full"
+          [loading]="processingId === selectedEmail.id"
+          (onClick)="processEmail(selectedEmail)"
+        />
+
+        <div class="approve-actions" *ngIf="canApprove(selectedEmail)">
+          <p-button
+            label="Aprobar venta"
+            icon="pi pi-check"
+            severity="success"
+            styleClass="full"
+            [loading]="approvingId === selectedEmail.id"
+            (onClick)="approveEmail(selectedEmail)"
+          />
+          <p-button
+            label="Rechazar"
+            icon="pi pi-times"
+            severity="danger"
+            [text]="true"
+            styleClass="full"
+            [disabled]="approvingId !== null"
+            (onClick)="rejectEmail(selectedEmail)"
+          />
+        </div>
+      </aside>
+      <ng-template #noEmail>
+        <aside class="detail empty-detail">
+          <i class="pi pi-envelope"></i>
+          <span>Selecciona un correo para ver su trazabilidad.</span>
+        </aside>
+      </ng-template>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,15 @@
+# Toolchain y runtime local (no subir binarios)
+.tools/
+.runtime/
+.git-backend-qph/
+.git-frontend-qph/
+**/target/
+**/node_modules/
+**/dist/
+**/.angular/
+**/.env
+**/*.log
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
+**/Thumbs.db

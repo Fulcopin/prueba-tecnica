@@ -1,0 +1,230 @@
+<div class="list-page">
+  <p-toast />
+  <p-confirmDialog />
+
+  <div class="page-header">
+    <div class="header-left">
+      <div class="header-icon">
+        <i class="pi pi-box"></i>
+      </div>
+      <div class="header-text">
+        <h1>Productos</h1>
+        <p>{{ products.length }} producto{{ products.length !== 1 ? 's' : '' }} registrado{{ products.length !== 1 ? 's' : '' }}</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <p-button
+        label="Asistente de stock"
+        icon="pi pi-comments"
+        styleClass="assistant-btn"
+        (onClick)="openAssistant()"
+      />
+      <p-button
+        label="Nueva venta"
+        icon="pi pi-shopping-cart"
+        styleClass="sale-btn"
+        (onClick)="goToSale()"
+      />
+      <p-button
+        label="Correo"
+        icon="pi pi-envelope"
+        styleClass="ai-btn"
+        (onClick)="goToEmails()"
+      />
+      <p-button
+        label="MCP"
+        icon="pi pi-server"
+        styleClass="ai-btn"
+        (onClick)="goToMcp()"
+      />
+      <p-button
+        label="Pedidos"
+        icon="pi pi-list-check"
+        styleClass="ai-btn"
+        (onClick)="goToOrders()"
+      />
+      <p-button
+        label="Nuevo Producto"
+        icon="pi pi-plus"
+        styleClass="new-btn"
+        (onClick)="goToCreate()"
+      />
+      <p-button
+        icon="pi pi-sign-out"
+        [text]="true"
+        severity="secondary"
+        pTooltip="Cerrar sesión"
+        tooltipPosition="left"
+        (onClick)="logout()"
+      />
+    </div>
+  </div>
+
+  <div class="table-card">
+    <p-table
+      [value]="products"
+      [loading]="loading"
+      [paginator]="true"
+      [rows]="10"
+      [rowsPerPageOptions]="[5, 10, 20]"
+      styleClass="p-datatable-sm"
+      [tableStyle]="{ 'min-width': '48rem' }"
+      [rowHover]="true"
+    >
+      <ng-template pTemplate="header">
+        <tr>
+          <th pSortableColumn="id" style="width: 80px">
+            ID <p-sortIcon field="id" />
+          </th>
+          <th pSortableColumn="nombre">
+            Nombre <p-sortIcon field="nombre" />
+          </th>
+          <th pSortableColumn="precio" style="width: 160px">
+            Precio <p-sortIcon field="precio" />
+          </th>
+          <th pSortableColumn="stock" style="width: 120px">
+            Stock <p-sortIcon field="stock" />
+          </th>
+          <th style="width: 120px; text-align: center">Acciones</th>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="body" let-product>
+        <tr>
+          <td>
+            <span class="id-badge">#{{ product.id }}</span>
+          </td>
+          <td>
+            <div class="product-name">
+              <i class="pi pi-tag"></i>
+              {{ product.nombre }}
+            </div>
+          </td>
+          <td>
+            <span class="price-value">{{ product.precio | currency:'USD' }}</span>
+          </td>
+          <td>
+            <p-tag
+              [value]="product.stock + ' uds'"
+              [severity]="getStockSeverity(product.stock)"
+            />
+          </td>
+          <td>
+            <div class="action-buttons">
+              <p-button
+                icon="pi pi-comments"
+                [rounded]="true"
+                [text]="true"
+                severity="info"
+                pTooltip="Preguntar por stock"
+                (onClick)="openAssistant(product)"
+              />
+              <p-button
+                icon="pi pi-pencil"
+                [rounded]="true"
+                [text]="true"
+                severity="info"
+                pTooltip="Editar"
+                (onClick)="goToEdit(product.id)"
+              />
+              <p-button
+                icon="pi pi-trash"
+                [rounded]="true"
+                [text]="true"
+                severity="danger"
+                pTooltip="Eliminar"
+                (onClick)="confirmDelete(product)"
+              />
+            </div>
+          </td>
+        </tr>
+      </ng-template>
+
+      <ng-template pTemplate="emptymessage">
+        <tr>
+          <td colspan="5">
+            <div class="empty-state">
+              <i class="pi pi-inbox"></i>
+              <span>No hay productos registrados</span>
+              <p-button
+                label="Crear primer producto"
+                icon="pi pi-plus"
+                [text]="true"
+                (onClick)="goToCreate()"
+              />
+            </div>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </div>
+
+  <p-dialog
+    [(visible)]="assistantOpen"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '560px' }"
+    header="Asistente de stock"
+    (onHide)="closeAssistant()"
+  >
+    <div class="assistant-body">
+      <label class="assistant-label">Producto</label>
+      <p-select
+        [options]="products"
+        optionLabel="nombre"
+        [(ngModel)]="assistantProduct"
+        placeholder="Selecciona un producto"
+        styleClass="w-full"
+      />
+
+      <div class="assistant-stock" *ngIf="assistantProduct">
+        <span>{{ assistantProduct.nombre }}</span>
+        <p-tag
+          [value]="assistantProduct.stock + ' unidades'"
+          [severity]="getStockSeverity(assistantProduct.stock)"
+        />
+      </div>
+
+      <label class="assistant-label">Pregunta</label>
+      <textarea
+        pTextarea
+        [(ngModel)]="assistantQuestion"
+        rows="3"
+        class="assistant-input"
+        placeholder="Ej. ¿Cuánto stock queda y cuál es el precio?"
+      ></textarea>
+
+      <p-button
+        label="Preguntar"
+        icon="pi pi-sparkles"
+        styleClass="assistant-send"
+        [loading]="assistantLoading"
+        [disabled]="!assistantProduct || !assistantQuestion.trim()"
+        (onClick)="askAssistant()"
+      />
+
+      <div class="assistant-error" *ngIf="assistantError">
+        <i class="pi pi-exclamation-circle"></i>
+        {{ assistantError }}
+      </div>
+
+      <div class="assistant-answer" *ngIf="assistantAnswer">
+        <div class="assistant-answer-head">
+          <span>Respuesta</span>
+          <p-tag [value]="assistantAnswer.model" severity="info" />
+        </div>
+        <p>{{ assistantAnswer.answer }}</p>
+        <div class="assistant-usage">
+          <span>prompt {{ assistantAnswer.usage.prompt_tokens }}</span>
+          <span>completion {{ assistantAnswer.usage.completion_tokens }}</span>
+          <span>total {{ assistantAnswer.usage.total_tokens }}</span>
+        </div>
+        <div class="assistant-source">
+          Fuente: Spring · {{ assistantAnswer.productName }} · stock
+          {{ assistantAnswer.stock }}
+        </div>
+      </div>
+    </div>
+  </p-dialog>
+</div>

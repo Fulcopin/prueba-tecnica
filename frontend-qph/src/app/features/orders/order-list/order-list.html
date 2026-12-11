@@ -1,0 +1,139 @@
+<div class="orders-page">
+  <p-toast position="top-right" />
+
+  <header class="orders-header">
+    <div class="brand">
+      <div class="brand-icon"><i class="pi pi-list-check"></i></div>
+      <div>
+        <h1>Órdenes</h1>
+        <p>Etapas y eventos del agente · aprobación humana antes de la venta</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <p-button label="Generar venta" icon="pi pi-bolt" [text]="true" severity="secondary" (onClick)="goSale()" />
+      <p-button label="Correo" icon="pi pi-envelope" [text]="true" severity="secondary" (onClick)="goEmails()" />
+      <p-button label="Productos" icon="pi pi-arrow-left" [text]="true" severity="secondary" (onClick)="goProducts()" />
+    </div>
+  </header>
+
+  <div class="orders-grid">
+    <section class="list-card">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Pipeline</span>
+          <h2>Órdenes B2B</h2>
+        </div>
+        <p-tag [value]="items.length + ' órdenes'" severity="secondary" />
+      </div>
+
+      <p-table
+        [value]="items"
+        [loading]="loading"
+        [paginator]="true"
+        [rows]="10"
+        styleClass="p-datatable-sm"
+        [tableStyle]="{ 'min-width': '52rem' }"
+      >
+        <ng-template pTemplate="header">
+          <tr>
+            <th>#</th>
+            <th>Cliente</th>
+            <th>Producto</th>
+            <th>Cant.</th>
+            <th>Total</th>
+            <th>Etapa</th>
+            <th>Estado</th>
+            <th>Venta</th>
+            <th></th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-order>
+          <tr class="order-row" [class.selected]="selected?.id === order.id" (click)="select(order)">
+            <td>{{ order.id }}</td>
+            <td>{{ order.customerEmail }}</td>
+            <td>{{ order.productName }}</td>
+            <td>{{ order.quantity }}</td>
+            <td>{{ money(order.total) }}</td>
+            <td>{{ order.stageLabel }}</td>
+            <td><p-tag [value]="order.status" [severity]="statusSeverity(order.status)" /></td>
+            <td>{{ order.saleId ? '#' + order.saleId : '—' }}</td>
+            <td>
+              <p-button
+                *ngIf="canApprove(order)"
+                icon="pi pi-check"
+                [rounded]="true"
+                [text]="true"
+                severity="success"
+                pTooltip="Aprobar"
+                [loading]="processingId === order.id"
+                (onClick)="approve(order)"
+              />
+            </td>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="emptymessage">
+          <tr><td colspan="9">No hay órdenes. Valida un correo para crear una.</td></tr>
+        </ng-template>
+      </p-table>
+    </section>
+
+    <aside class="detail-card" *ngIf="selected; else noSelection">
+      <div class="detail-head">
+        <span class="eyebrow">Orden #{{ selected.id }}</span>
+        <p-tag [value]="selected.status" [severity]="statusSeverity(selected.status)" />
+      </div>
+      <h2>{{ selected.productName }}</h2>
+      <p class="customer">{{ selected.customerEmail }} · correo #{{ selected.emailId }}</p>
+
+      <div class="facts">
+        <div><span>Cantidad</span><strong>{{ selected.quantity }}</strong></div>
+        <div><span>Unitario</span><strong>{{ money(selected.unitPrice) }}</strong></div>
+        <div><span>Subtotal</span><strong>{{ money(selected.subtotal) }}</strong></div>
+        <div><span>IVA 15 %</span><strong>{{ money(selected.iva) }}</strong></div>
+        <div><span>Total</span><strong>{{ money(selected.total) }}</strong></div>
+        <div><span>Venta</span><strong>{{ selected.saleId ? '#' + selected.saleId : '—' }}</strong></div>
+      </div>
+
+      <div class="actions" *ngIf="canApprove(selected)">
+        <p-button
+          label="Aprobar y vender"
+          icon="pi pi-check"
+          severity="success"
+          styleClass="full"
+          [loading]="processingId === selected.id"
+          (onClick)="approve(selected)"
+        />
+        <p-button
+          label="Rechazar"
+          icon="pi pi-times"
+          severity="danger"
+          [text]="true"
+          styleClass="full"
+          [disabled]="processingId !== null"
+          (onClick)="reject(selected)"
+        />
+      </div>
+
+      <div class="events">
+        <span class="eyebrow">Eventos</span>
+        <div class="event" *ngFor="let event of selected.events">
+          <span class="event-dot"></span>
+          <div>
+            <strong>{{ event.eventType }}</strong>
+            <span class="event-meta">
+              {{ event.actor }} · etapa {{ event.fromStage ?? '—' }} → {{ event.toStage ?? '—' }}
+            </span>
+            <p>{{ event.detail }}</p>
+          </div>
+        </div>
+        <p class="muted" *ngIf="!selected.events.length">Sin eventos.</p>
+      </div>
+    </aside>
+    <ng-template #noSelection>
+      <aside class="detail-card empty-detail">
+        <i class="pi pi-list-check"></i>
+        <span>Selecciona una orden para ver su bitácora.</span>
+      </aside>
+    </ng-template>
+  </div>
+</div>
